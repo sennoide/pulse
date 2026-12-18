@@ -1,0 +1,20 @@
+---
+import '../styles/global.css';
+const { title = 'PULSE · Diário de Treino' } = Astro.props;
+---
+<html lang="pt-BR" data-language="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b1220" />
+    <meta name="description" content="Diário pessoal de treinos e acompanhamento de progresso PULSE." />
+    <script is:inline>
+      (() => { let preference='dark'; try { const saved=localStorage.getItem('pulse-theme'); if(saved==='dark'||saved==='light') preference=saved; } catch(_) {} document.documentElement.dataset.theme=preference; })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+    <title>{title}</title>
+  </head>
+  <body><slot /></body>
+</html>

@@ -1,0 +1,67 @@
+name: PULSE · Fitdays import (manual validation)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Daily at 12:00 in Brazil (UTC-3).
+    - cron: '0 15 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fitdays-import
+  cancel-in-progress: false
+
+jobs:
+  import-fitdays:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out PULSE
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: false
+
+      - name: Build upstream Fitdays MCP server
+        env:
+          UPSTREAM_REF: v0.2.1
+        run: |
+          git clone --depth 1 --branch "$UPSTREAM_REF" https://github.com/kondratjev/fitdays-mcp-go.git /tmp/fitdays-mcp-go
+          cd /tmp/fitdays-mcp-go
+          go build -o ./fitdays-mcp ./cmd/fitdays-mcp
+
+      - name: Retrieve Fitdays data
+        env:
+          FITDAYS_EMAIL: ${{ secrets.FITDAYS_EMAIL }}
+          FITDAYS_PASSWORD: ${{ secrets.FITDAYS_PASSWORD }}
+          FITDAYS_REGION: us
+          FITDAYS_BACKEND: auto
+          FITDAYS_CONFIG_KEY: ${{ secrets.FITDAYS_CONFIG_KEY }}
+        run: |
+          test -n "$FITDAYS_EMAIL" || { echo 'Missing FITDAYS_EMAIL secret'; exit 1; }
+          test -n "$FITDAYS_PASSWORD" || { echo 'Missing FITDAYS_PASSWORD secret'; exit 1; }
+          mkdir -p "$RUNNER_TEMP/fitdays-home"
+          export HOME="$RUNNER_TEMP/fitdays-home"
+          python integrations/fitdays/mcp_diagnostic.py
+          test -s "$RUNNER_TEMP/fitdays-detailed-diagnostic.json"
+
+      - name: Import supported records into PULSE
+        env:
+          SUPABASE_URL: ${{ secrets.PULSE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PULSE_SUPABASE_SERVICE_ROLE_KEY }}
+          PULSE_USER_ID: ${{ secrets.PULSE_USER_ID }}
+          FITDAYS_IMPORT_JSON: ${{ runner.temp }}/fitdays-detailed-diagnostic.json
+        run: |
+          test -n "$SUPABASE_URL" || { echo 'Missing PULSE_SUPABASE_URL secret'; exit 1; }
+          test -n "$SUPABASE_SERVICE_ROLE_KEY" || { echo 'Missing PULSE_SUPABASE_SERVICE_ROLE_KEY secret'; exit 1; }
+          test -n "$PULSE_USER_ID" || { echo 'Missing PULSE_USER_ID secret'; exit 1; }
+          python integrations/fitdays/import_fitdays.py
+
+      - name: Remove local Fitdays files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/fitdays-home" "$RUNNER_TEMP/fitdays-detailed-diagnostic.json" /tmp/fitdays-mcp-go
